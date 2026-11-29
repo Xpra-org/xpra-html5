@@ -198,6 +198,11 @@ class WindowDecoder {
     coding = packet[6];
     // for 'scroll', the motion vectors are in the options:
     const image = coding === "scroll" ? (options["scroll"] || []) : packet[7];
+    if (this.debug) {
+      const detail = coding === "scroll" ? `${image.length} scroll areas` : `source size ${source_size || [w, h]}`;
+      console.log("paint", coding, "sequence", packet[8], "for window", wid, "at", `${x},${y}`, "size", `${w}x${h}`,
+        detail, "decode time", options["decode_time"]);
+    }
     this.paint_packet(wid, coding, image, x, y, w, h, source_size);
   }
 

@@ -3857,6 +3857,11 @@ class XpraClient {
       raw_buffers.push(img_data.buffer);
     }
     if (this.decode_worker) {
+      if (this.offscreen_api) {
+        // painting happens in the worker, so `Window.do_paint` will not log this packet:
+        this.debug("draw", "offscreen decode of", coding, "sequence", packet[8], "for window", packet[1],
+          "at", `${packet[2]},${packet[3]}`, "size", `${packet[4]}x${packet[5]}`, "options=", packet[10]);
+      }
       this.decode_worker.postMessage({cmd: "decode", packet, start: now}, raw_buffers);
       //the worker draw event will call do_process_draw
     } else {
@@ -3979,6 +3984,7 @@ class XpraClient {
     }
     if (coding === "offscreen-painted") {
       const decode_time = options["decode_time"];
+      this.debug("draw", "offscreen painted sequence", packet_sequence, "for window", wid, "decode time", decode_time);
       send_damage_sequence(decode_time || 0, "");
       return;
     }
