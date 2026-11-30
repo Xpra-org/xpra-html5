@@ -1415,6 +1415,12 @@ class XpraClient {
       console.info("setting cipher in caps=", JSON.stringify(this.cipher_in_caps));
       this.protocol.set_cipher_in(this.cipher_in_caps, this.encryption_key);
     }
+    if (this.server_display) {
+      // the display to connect to, ie: when connecting via a proxy server:
+      this._update_capabilities({
+        "session": {"display": this.server_display},
+      });
+    }
     if (this.start_new_session) {
       this._update_capabilities({
         "start-new-session": this.start_new_session,
