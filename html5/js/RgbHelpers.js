@@ -21,6 +21,19 @@ function decode_rgb(packet) {
     data = lz4.decode(data);
     delete options["lz4"];
   }
+  //pixel data we cannot decompress (ie: 'zstd') is much smaller than it should be,
+  //painting it would show garbage, or make the rest of the area transparent:
+  const bytes_per_pixel = coding === "rgb24" ? 3 : 4;
+  const expected = height > 0 ? rowstride * (height - 1) + width * bytes_per_pixel : 0;
+  if (data.length < expected) {
+    let message = `${coding} pixel data is too short: ${data.length} bytes for ${width}x${height}`;
+    message += ` with rowstride ${rowstride}, expected at least ${expected} bytes`;
+    const compressors = ["zstd", "brotli", "lzo"].filter((name) => options[name] > 0);
+    if (compressors.length > 0) {
+      message += `, '${compressors.join("', '")}' pixel compression is not supported`;
+    }
+    throw message;
+  }
   let rgb_format = options["rgb_format"] || "";
   if (typeof rgb_format !== "string") {
     rgb_format = String.fromCharCode(...rgb_format);
