@@ -976,10 +976,53 @@ class XpraWindow {
       this.w = Math.round(e.size.width) - this.leftoffset - this.rightoffset;
       this.h = Math.round(e.size.height) - this.topoffset - this.bottomoffset;
     }
+    const [w, h] = this.snap_to_increment(this.w, this.h);
+    if (e) {
+      // when dragging the left or top edge, keep the opposite edge anchored:
+      if (e.position.left !== e.originalPosition.left) {
+        this.x += this.w - w;
+      }
+      if (e.position.top !== e.originalPosition.top) {
+        this.y += this.h - h;
+      }
+    }
+    this.w = w;
+    this.h = h;
     // then update CSS and redraw backing
     this.updateCSSGeometry();
     // send geometry callback
     this.geometry_cb(this);
+  }
+
+  /**
+   * The server rounds the size down to the application's resize increments
+   * (ie: character cells for terminals) without telling us,
+   * so we have to do the same, otherwise the window ends up larger than its contents.
+   */
+  snap_to_increment(w, h) {
+    const size_constraints = this.metadata["size-constraints"];
+    if (!size_constraints || this.client.server_is_desktop || this.client.server_is_shadow) {
+      return [w, h];
+    }
+    const increment = size_constraints["increment"];
+    if (!increment) {
+      return [w, h];
+    }
+    const base_size = size_constraints["base-size"] || [0, 0];
+    const [inc_w, inc_h] = increment;
+    const [base_w, base_h] = base_size;
+    let sw = w;
+    let sh = h;
+    if (inc_w > 1) {
+      sw -= Math.max(w - base_w, 0) % inc_w;
+    }
+    if (inc_h > 1) {
+      sh -= Math.max(h - base_h, 0) % inc_h;
+    }
+    if (sw !== w || sh !== h) {
+      this.debug("geometry", "snap_to_increment(", w, h, ") increment=", increment, "base-size=", base_size, "=", sw, sh);
+    }
+    return [sw, sh];
   }
 
   /**
