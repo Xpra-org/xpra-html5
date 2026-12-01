@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [22.1] 2026-12-01
+- [missing display name to identify server sessions](https://github.com/Xpra-org/xpra-html5/commit/43c6f7613bd00314ff1b1061ec0e5727bf1ef7da)
+- [transparency issues with RGB encodings](https://github.com/Xpra-org/xpra-html5/commit/53f10381f19176881c515dc27e692c9908336628)
+- [potential data truncation on lz4 compressed data](https://github.com/Xpra-org/xpra-html5/commit/8e1eb17ffab569f40d21e04bfa69e9c169f0e9f8)
+
 ## [22.0] 2026-11-16
 - [require Xpra 7.0 or later and advertise the modern protocol](https://github.com/Xpra-org/xpra-html5/commit/c452c7e236752442790182eac19caad50b7ec38f)
 - [use modern window, cursor and display packets and capabilities, including shadow session detection](https://github.com/Xpra-org/xpra-html5/commit/dc1bb1164374c565d6343b56e0be4f7a55f7513d)

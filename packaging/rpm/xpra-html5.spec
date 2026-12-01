@@ -3,7 +3,7 @@
 # Xpra is released under the terms of the GNU GPL v2, or, at your option, any
 # later version. See the file COPYING for details.
 
-%define version 22
+%define version 22.1
 %define release 1.r0%{?dist}
 %define minifier uglifyjs
 %define python python3
@@ -66,6 +66,11 @@ rm -rf $RPM_BUILD_ROOT
 %doc LICENSE
 
 %changelog
+* Tue Dec 01 2026 Antoine Martin <antoine@xpra.org> 22.1-0-1
+- missing display name to identify server sessions
+- transparency issues with RGB encodings
+- potential data truncation on lz4 compressed data
+
 * Mon Nov 16 2026 Antoine Martin <antoine@xpra.org> 22-0-1
 - require Xpra 7.0 or later and advertise the modern protocol
 - use modern window, cursor and display packets and capabilities, including shadow session detection

@@ -11,7 +11,7 @@
 const LOG_CREDENTIALS = false;
 
 const Utilities = {
-  VERSION : "22",
+  VERSION : "22.1",
   REVISION : 0,
   LOCAL_MODIFICATIONS: 0,
   BRANCH: "v16.x",
