@@ -1757,9 +1757,7 @@ class XpraClient {
     if (win) {
       wid = win.wid;
       // add relative coordinates:
-      const pos = win.get_internal_geometry();
-      coords.push(Math.round(mouse.x - pos.x));
-      coords.push(Math.round(mouse.y - pos.y));
+      coords.push(...this._get_window_coords(mouse, win));
       e.preventDefault();
     }
     const props = this._get_pointer_props(coords, modifiers);
@@ -1790,9 +1788,7 @@ class XpraClient {
     if (win) {
       wid = win.wid;
       // add relative coordinates:
-      const pos = win.get_internal_geometry();
-      coords.push(Math.round(mouse.x - pos.x));
-      coords.push(Math.round(mouse.y - pos.y));
+      coords.push(...this._get_window_coords(mouse, win));
     }
     for (const button of release) {
       this.send_button_action(wid, button, pressed, coords, modifiers);
@@ -1858,9 +1854,7 @@ class XpraClient {
     if (win) {
       wid = win.wid;
       // add relative coordinates:
-      const pos = win.get_internal_geometry();
-      coords.push(Math.round(mouse.x - pos.x));
-      coords.push(Math.round(mouse.y - pos.y));
+      coords.push(...this._get_window_coords(mouse, win));
     }
     // dont call set focus unless the focus has actually changed
     if (wid > 0 && this.focused_wid !== wid) {
@@ -1934,10 +1928,22 @@ class XpraClient {
     return coords.slice(0, 2).map((v) => Math.max(0, Math.min(65535, Math.round(v) || 0)));
   }
 
+  // the position relative to the window,
+  // and the counter of the window geometry it is relative to:
+  // if the application has moved its window since, the server can tell from the counter.
+  // (they must be recorded together: button events may be sent later)
+  _get_window_coords(mouse, win) {
+    const pos = win.get_internal_geometry();
+    return [Math.round(mouse.x - pos.x), Math.round(mouse.y - pos.y), win.resize_counter || 0];
+  }
+
   _get_pointer_props(coords, modifiers) {
     const props = {"modifiers": modifiers, "buttons": [...this.buttons_pressed]};
     if (coords.length >= 4) {
       props["window-position"] = coords.slice(2, 4);
+    }
+    if (coords.length >= 5) {
+      props["resize-counter"] = coords[4];
     }
     return props;
   }
@@ -1991,9 +1997,7 @@ class XpraClient {
     if (win) {
       wid = win.wid;
       // add relative coordinates:
-      const pos = win.get_internal_geometry();
-      coords.push(Math.round(mouse.x - pos.x));
-      coords.push(Math.round(mouse.y - pos.y));
+      coords.push(...this._get_window_coords(mouse, win));
     }
     const wheel = Utilities.normalizeWheel(e);
     this.debug("mouse", "normalized wheel event:", wheel);
