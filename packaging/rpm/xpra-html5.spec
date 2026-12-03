@@ -3,7 +3,7 @@
 # Xpra is released under the terms of the GNU GPL v2, or, at your option, any
 # later version. See the file COPYING for details.
 
-%define version 22.1
+%define version 22.2
 %define release 1.r0%{?dist}
 %define minifier uglifyjs
 %define python python3
@@ -66,6 +66,11 @@ rm -rf $RPM_BUILD_ROOT
 %doc LICENSE
 
 %changelog
+* Thu Dec 03 2026 Antoine Martin <antoine@xpra.org> 22.2-0-1
+- request the 'size-constraints' metadata
+- send the resize counter with the pointer events
+- snap window sizes to the application's resize increments
+
 * Tue Dec 01 2026 Antoine Martin <antoine@xpra.org> 22.1-0-1
 - missing display name to identify server sessions
 - transparency issues with RGB encodings

@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [22.2] 2026-12-03
+- [request the 'size-constraints' metadata](https://github.com/Xpra-org/xpra-html5/commit/910f172c4eb1201e8d02b71f7f60daac22ae082b)
+- [send the resize counter with the pointer events](https://github.com/Xpra-org/xpra-html5/commit/59273833bc0d7bbd20a57f00f0ad3443a729b631)
+- [snap window sizes to the application's resize increments](https://github.com/Xpra-org/xpra-html5/commit/f0a5fe8a3c3bbb642bf60bf3672dbe1382b5de8e)
+
 ## [22.1] 2026-12-01
 - [missing display name to identify server sessions](https://github.com/Xpra-org/xpra-html5/commit/43c6f7613bd00314ff1b1061ec0e5727bf1ef7da)
 - [transparency issues with RGB encodings](https://github.com/Xpra-org/xpra-html5/commit/53f10381f19176881c515dc27e692c9908336628)
