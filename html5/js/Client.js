@@ -51,7 +51,7 @@ const SAFE_ENCODINGS = [
 const METADATA_SUPPORTED = [
   "fullscreen", "maximized",
   "iconic", "above", "below",
-  "title", "size-hints",
+  "title", "size-constraints",
   "class-instance", "transient-for", "window-type",
   "has-alpha", "decorations", "override-redirect",
   "tray", "modal", "opacity",
