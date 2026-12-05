@@ -99,6 +99,8 @@ canvas {
 
 .window {
   border: 1px;
+  /* the window size we set includes the borders: */
+  box-sizing: border-box;
   position: absolute;
   padding: 0;
   overflow: hidden;

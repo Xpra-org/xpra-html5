@@ -200,7 +200,8 @@ class XpraWindow {
     this.topoffset = Number.parseInt(jQuery(this.div).css("border-top-width"), 10)
     this.bottomoffset = Number.parseInt(jQuery(this.div).css("border-bottom-width"), 10);
     if (this.decorated) {
-      this.topoffset = this.topoffset + Number.parseInt(jQuery(this.d_header).css("height"), 10);
+      // including its bottom border:
+      this.topoffset = this.topoffset + Math.round(jQuery(this.d_header).outerHeight());
     }
     this.debug("geometry", "decorated=", this.decorated, "offsets=", [this.leftoffset, this.topoffset, this.rightoffset, this.bottomoffset]);
   }
@@ -710,12 +711,9 @@ class XpraWindow {
     } else {
       jQuery(this.div).draggable("enable");
     }
-    let hdec = 0;
-    const wdec = 0;
-    if (this.decorated) {
-      //adjust for header
-      hdec = jQuery(`#head${this.wid}`).outerHeight(true);
-    }
+    // jQuery UI constrains the outer size: add the borders and header
+    const wdec = this.leftoffset + this.rightoffset;
+    const hdec = this.topoffset + this.bottomoffset;
     let min_size = null;
     let max_size = null;
     const size_constraints = this.metadata["size-constraints"];
