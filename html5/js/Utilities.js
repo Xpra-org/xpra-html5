@@ -447,7 +447,12 @@ const Utilities = {
   },
 
   isMobile() {
-    return /iphone|ipad|ipod|android/i.test(navigator.userAgent);
+    if (/iphone|ipad|ipod|android/i.test(navigator.userAgent)) {
+      return true;
+    }
+    //iPadOS Safari claims to be a Mac by default ("Request Desktop Website"),
+    //but Macs have no touch screen:
+    return /macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
   },
 
   getSimpleUserAgentString() {

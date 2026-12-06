@@ -3094,7 +3094,12 @@ class XpraClient {
         client.disconnect("password prompt cancelled");
         return;
       }
+      //remember it, so that an automatic reconnection does not prompt again:
+      client.last_password = password;
       client.do_process_challenge(digest, server_salt, salt_digest, password);
+    }
+    if (this.passwords.length === 0 && this.last_password) {
+      this.passwords.push(this.last_password);
     }
     if (this.passwords.length > 0) {
       if (!this.is_digest_safe(digest)) {

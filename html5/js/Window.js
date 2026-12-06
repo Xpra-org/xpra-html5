@@ -13,6 +13,8 @@
  */
 
 const TASKBAR_HEIGHT = 0;
+// touch drag distance to wheel pixels: one wheel "click" (120) per ~40 pixels dragged
+const TOUCH_SCROLL_MULTIPLIER = 3;
 
 function dummy() {
   //this placeholder function does nothing
@@ -402,35 +404,69 @@ class XpraWindow {
     if (!window.PointerEvent) {
       return;
     }
+    // Touch: a one finger drag scrolls the window under it (sent as wheel events).
+    // A second finger hands the gesture to the browser instead (touch-action: pinch-zoom),
+    // which zooms and pans the page locally, so we stop scrolling until all fingers are up.
+    const touch_pointers = new Set();
     canvas.addEventListener("pointerdown", (event_) => {
       this.debug("mouse", "pointerdown:", event_);
       if (event_.pointerType === "touch") {
-        this.pointer_down = event_.pointerId;
-        this.pointer_last_x = event_.offsetX;
-        this.pointer_last_y = event_.offsetY;
+        touch_pointers.add(event_.pointerId);
+        if (touch_pointers.size === 1) {
+          this.pointer_down = event_.pointerId;
+          this.pointer_last_x = event_.offsetX;
+          this.pointer_last_y = event_.offsetY;
+        } else {
+          this.pointer_down = -1;
+        }
       }
     });
 
-    canvas.addEventListener("mousemove", (event_) => {
-      this.debug("mouse", "mousemove:", event_);
-      if (this.pointer_down === event_.pointerId) {
-        const dx = event_.offsetX - this.pointer_last_x;
-        const dy = event_.offsetY - this.pointer_last_y;
-        this.pointer_last_x = event_.offsetX;
-        this.pointer_last_y = event_.offsetY;
-        const mult = 20 * (window.devicePixelRatio || 1);
-        event_.wheelDeltaX = Math.round(dx * mult);
-        event_.wheelDeltaY = Math.round(dy * mult);
-        return this.mouse_scroll_cb(event_, this);
+    canvas.addEventListener("pointermove", (event_) => {
+      // touch moves are pointer events, they never show up as "mousemove":
+      if (event_.pointerType !== "touch" || this.pointer_down !== event_.pointerId) {
+        return;
       }
+      this.debug("mouse", "touch pointermove:", event_);
+      const dx = event_.offsetX - this.pointer_last_x;
+      const dy = event_.offsetY - this.pointer_last_y;
+      this.pointer_last_x = event_.offsetX;
+      this.pointer_last_y = event_.offsetY;
+      // one wheel "click" (120) for every ~40 pixels dragged:
+      const mult = TOUCH_SCROLL_MULTIPLIER;
+      const wheel_event = {
+        clientX: event_.clientX,
+        clientY: event_.clientY,
+        wheelDeltaX: Math.round(dx * mult),
+        wheelDeltaY: Math.round(dy * mult),
+        wheelDelta: Math.round(dy * mult),
+        deltaMode: 0,
+        deltaX: -Math.round(dx * mult),
+        deltaY: -Math.round(dy * mult),
+        shiftKey: event_.shiftKey,
+        ctrlKey: event_.ctrlKey,
+        altKey: event_.altKey,
+        metaKey: event_.metaKey,
+        getModifierState: (k) => event_.getModifierState(k),
+        preventDefault: () => event_.preventDefault(),
+        stopPropagation: () => event_.stopPropagation(),
+      };
+      event_.preventDefault();
+      return this.mouse_scroll_cb(wheel_event, this);
     });
+    const touch_end = (event_) => {
+      touch_pointers.delete(event_.pointerId);
+      if (this.pointer_down === event_.pointerId) {
+        this.pointer_down = -1;
+      }
+    };
     canvas.addEventListener("pointerup", (event_) => {
       this.debug("mouse", "pointerup:", event_);
-      this.pointer_down = -1;
+      touch_end(event_);
     });
     canvas.addEventListener("pointercancel", (event_) => {
       this.debug("mouse", "pointercancel:", event_);
-      this.pointer_down = -1;
+      touch_end(event_);
     });
     canvas.addEventListener("pointerout", (event_) => {
       this.debug("mouse", "pointerout:", event_);

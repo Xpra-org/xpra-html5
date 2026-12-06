@@ -611,7 +611,7 @@
       function set_touchaction() {
         let touchaction, label;
         if (touchaction_scroll) {
-          touchaction = "none";
+          touchaction = "pinch-zoom";
           label = "zoom";
         } else {
           touchaction = "auto";
@@ -1010,51 +1010,122 @@
       }
 
       function init_tablet_input(client) {
-        //keyboard input for tablets:
+        //keyboard input for tablets and phones:
+        //characters typed with the device's own keyboard land in the pasteboard textarea.
+        //IME text (ie: Chinese pinyin) is only taken once the composition ends,
+        //and characters that are not plain ASCII are pasted through the clipboard,
+        //because the server's keymap usually has no key that produces them.
         const pasteboard = $("#pasteboard");
-        pasteboard.on("input", function(e) {
+        let composing = false;
+        let queue = Promise.resolve();
+
+        function send_char(str) {
+          const keycode = str.charCodeAt(0);
+          let keyname = str;
+          if (str in CHAR_TO_NAME) {
+            keyname = CHAR_TO_NAME[str];
+            if (keyname.includes("_")) {
+              //ie: Thai_dochada
+              const lang = keyname.split("_")[0];
+              const key_language = KEYSYM_TO_LAYOUT[lang];
+              client._check_browser_language(key_language);
+            }
+          }
+          send_key(keyname, str, keycode, []);
+        }
+
+        function send_key(keyname, str, keycode, modifiers) {
+          try {
+            //not an X11 keysym, see `XpraClient._keyb_process`
+            const keyval = 0;
+            const group = 0;
+            const wid = client.focused_wid || client.topwindow;
+            const props = {"modifiers": modifiers, "keyval": keyval, "string": str, "keycode": keycode, "group": group};
+            let packet = [PACKET_TYPES.keyboard_event, wid, keyname, true, props];
+            cdebug("keyboard", packet);
+            client.send(packet);
+            packet = [PACKET_TYPES.keyboard_event, wid, keyname, false, props];
+            cdebug("keyboard", packet);
+            client.send(packet);
+          } catch (e) {
+            client.exc(e, "input handling error");
+          }
+        }
+
+        function paste_text(text) {
+          //put the text in the server's clipboard, then press control-v:
+          if (!client.clipboard_enabled) {
+            cdebug("keyboard", "clipboard is disabled, cannot paste", text.length, "characters");
+            return Promise.resolve();
+          }
+          client.set_clipboard_buffer(text, "tablet-input");
+          client.send_clipboard_token(text);
+          return new Promise((resolve) => setTimeout(() => {
+            send_key("v", "v", 86, ["control"]);
+            //give the application time to request the clipboard contents:
+            setTimeout(resolve, 200);
+          }, 150));
+        }
+
+        function flush() {
           const txt = pasteboard.val();
           pasteboard.val("");
-          cdebug("keyboard", "oninput: '" + txt + "'");
-          if (!client.topwindow) {
+          cdebug("keyboard", "tablet input: '" + txt + "'");
+          if (!txt || !(client.focused_wid || client.topwindow)) {
             return;
           }
-          for (let i = 0; i < txt.length; i++) {
-            const str = txt[i];
-            const keycode = str.charCodeAt(0);
-            let keyname = str;
-            if (str in CHAR_TO_NAME) {
-              keyname = CHAR_TO_NAME[str];
-              if (keyname.includes("_")) {
-                //ie: Thai_dochada
-                const lang = keyname.split("_")[0];
-                const key_language = KEYSYM_TO_LAYOUT[lang];
-                client._check_browser_language(key_language);
-              }
-            }
-            try {
-              const modifiers = [];
-              //not an X11 keysym, see `XpraClient._keyb_process`
-              const keyval = 0;
-              const group = 0;
-              const wid = client.topwindow;
-              const props = {"modifiers": modifiers, "keyval": keyval, "string": str, "keycode": keycode, "group": group};
-              let packet = [PACKET_TYPES.keyboard_event, wid, keyname, true, props];
-              cdebug("keyboard", packet);
-              client.send(packet);
-              packet = [PACKET_TYPES.keyboard_event, wid, keyname, false, props];
-              cdebug("keyboard", packet);
-              client.send(packet);
-            } catch (e) {
-              client.exc(e, "input handling error");
+          //split into runs of ASCII characters (typed) and other characters (pasted):
+          const runs = txt.match(/[\x00-\x7f]+|[^\x00-\x7f]+/g) || [];
+          for (const run of runs) {
+            if (run.charCodeAt(0) < 128) {
+              queue = queue.then(() => {
+                for (const ch of run) {
+                  send_char(ch);
+                }
+              });
+            } else {
+              queue = queue.then(() => paste_text(run));
             }
           }
+        }
+
+        pasteboard.on("compositionstart", function() {
+          composing = true;
+        });
+        pasteboard.on("compositionend", function() {
+          composing = false;
+          flush();
+        });
+        pasteboard.on("input", function(e) {
+          if (composing || (e.originalEvent && e.originalEvent.isComposing)) {
+            return;
+          }
+          flush();
         });
       }
 
       function init_clipboard(client) {
         client.init_clipboard();
       }
+
+      let native_keyboard = false;
+      let native_keyboard_shown = false;
+
+      //keep the device keyboard up when tapping the screen:
+      //without this, the tap moves the focus away from the pasteboard and the keyboard closes.
+      document.addEventListener("mousedown", function(e) {
+        if (native_keyboard_shown && e.target && e.target.tagName === "CANVAS") {
+          e.preventDefault();
+        }
+      }, true);
+      //iOS blurs the focused input on every tap, whatever we do with mousedown,
+      //so give the focus back to the pasteboard at the end of the tap:
+      //this still runs inside the user gesture, which iOS requires to (re)open the keyboard.
+      document.addEventListener("touchend", function(e) {
+        if (native_keyboard_shown && e.target && e.target.tagName === "CANVAS") {
+          $("#pasteboard")[0].focus();
+        }
+      }, true);
 
       function init_keyboard(client) {
         const Keyboard = window.SimpleKeyboard.default;
@@ -1116,7 +1187,11 @@
           };
           client._keyb_process(pressed, e);
         }
-        const keyboard = getboolparam("keyboard", Utilities.isMobile());
+        //on phones and tablets, the keyboard button shows the device's own keyboard instead:
+        native_keyboard = getboolparam("native_keyboard", Utilities.isMobile());
+        //with the device keyboard, never show the on-screen keyboard as well
+        //(connect.html may still pass keyboard=true from previously saved settings):
+        const keyboard = !native_keyboard && getboolparam("keyboard", Utilities.isMobile());
         if (!keyboard) {
           $(".simple-keyboard").hide();
           $("#keyboard_button").removeClass("icon-toggled");
@@ -1126,7 +1201,30 @@
         }
       }
 
+      function set_native_keyboard(show) {
+        //the pasteboard is normally readonly so that tapping the screen does not pop up the keyboard,
+        //make it editable and focus it to bring up the device's keyboard:
+        const pasteboard = $("#pasteboard");
+        native_keyboard_shown = show;
+        if (show) {
+          pasteboard.prop("readonly", false);
+          //iOS zooms into inputs with a font size under 16px when they get the focus:
+          pasteboard.css({"position": "fixed", "left": "0", "bottom": "0", "width": "1px", "height": "1px", "opacity": "0", "font-size": "16px"});
+          pasteboard[0].focus();
+          $("#keyboard_button").addClass("icon-toggled");
+        } else {
+          pasteboard.blur();
+          pasteboard.prop("readonly", true);
+          pasteboard.css({"position": "absolute", "left": "-99em", "bottom": "", "width": "", "height": "", "opacity": "", "font-size": ""});
+          $("#keyboard_button").removeClass("icon-toggled");
+        }
+      }
+
       function toggle_keyboard() {
+        if (native_keyboard) {
+          set_native_keyboard(!native_keyboard_shown);
+          return;
+        }
         $(".simple-keyboard").toggle();
         if ($(".simple-keyboard").is(":visible")) {
           $("#keyboard_button").addClass("icon-toggled");
@@ -1554,6 +1652,8 @@
         });
 
         $("#keyboard_button").on("click", function(e) {
+          //the button is an <a href="#">: without this, iOS Safari may navigate and reload the whole page
+          e.preventDefault();
           toggle_keyboard();
         });
 
