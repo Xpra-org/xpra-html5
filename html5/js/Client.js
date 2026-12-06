@@ -144,6 +144,8 @@ class XpraClient {
     this.reconnect_count = 5;
     this.reconnect_in_progress = false;
     this.reconnect_delay = 1000; //wait 1 second before retrying
+    //keep the password in memory and use it again for automatic reconnections:
+    this.reconnect_password = false;
     this.reconnect_attempt = 0;
     this.swap_keys = Utilities.isMacOS();
     this.HELLO_TIMEOUT = 30_000;
@@ -3094,7 +3096,13 @@ class XpraClient {
         client.disconnect("password prompt cancelled");
         return;
       }
+      if (client.reconnect_password) {
+        client.last_password = password;
+      }
       client.do_process_challenge(digest, server_salt, salt_digest, password);
+    }
+    if (this.passwords.length === 0 && this.reconnect_password && this.last_password && this.reconnect_attempt > 0) {
+      this.passwords.push(this.last_password);
     }
     if (this.passwords.length > 0) {
       if (!this.is_digest_safe(digest)) {
