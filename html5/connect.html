@@ -473,10 +473,8 @@
       if (Utilities.isMacOS()) {
         DEFAULT_ON.push("swap_keys");
       }
-      if (Utilities.isMobile()) {
-        //show the on-screen keyboard by default on mobile:
-        DEFAULT_ON.push("keyboard");
-      }
+      //on mobile, the keyboard button shows the device's own keyboard (see "native_keyboard"),
+      //so the on-screen keyboard is no longer shown by default.
       const FILE_TRANSLATION = {
         server: "host"
       };
