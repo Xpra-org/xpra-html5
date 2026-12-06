@@ -687,6 +687,7 @@
         const file_transfer = getboolparam("file_transfer", true);
         const steal = getboolparam("steal", true);
         const reconnect = getboolparam("reconnect", true);
+        const reconnect_password = getboolparam("reconnect_password", false);
         const swap_keys = getboolparam("swap_keys", Utilities.isMacOS());
         const scroll_reverse_x = getboolparam("scroll_reverse_x", false);
         const scroll_reverse_y = getboolautoparam("scroll_reverse_y", null);
@@ -795,6 +796,7 @@
         client.bandwidth_limit = bandwidth_limit;
         client.steal = steal;
         client.reconnect = reconnect;
+        client.reconnect_password = reconnect_password;
         client.swap_keys = swap_keys;
         client.middle_emulation_modifier = middle_emulation_modifier;
         client.border = border;
