@@ -1554,6 +1554,8 @@
         });
 
         $("#keyboard_button").on("click", function(e) {
+          //the button is an <a href="#">: without this, iOS Safari may navigate and reload the whole page
+          e.preventDefault();
           toggle_keyboard();
         });
 
