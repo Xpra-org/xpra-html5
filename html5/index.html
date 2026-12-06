@@ -1016,7 +1016,7 @@
           const txt = pasteboard.val();
           pasteboard.val("");
           cdebug("keyboard", "oninput: '" + txt + "'");
-          if (!client.topwindow) {
+          if (!client.focused_wid) {
             return;
           }
           for (let i = 0; i < txt.length; i++) {
@@ -1037,7 +1037,7 @@
               //not an X11 keysym, see `XpraClient._keyb_process`
               const keyval = 0;
               const group = 0;
-              const wid = client.topwindow;
+              const wid = client.focused_wid;
               const props = {"modifiers": modifiers, "keyval": keyval, "string": str, "keycode": keycode, "group": group};
               let packet = [PACKET_TYPES.keyboard_event, wid, keyname, true, props];
               cdebug("keyboard", packet);
@@ -1569,7 +1569,7 @@
           }
 
           if (window.cursor_lock && !isPointerLocked) {
-            const focusedWindow = document.getElementById(client.topwindow.toString());
+            const focusedWindow = document.getElementById(client.focused_wid.toString());
             focusedWindow.querySelector("canvas").requestPointerLock();
 
             $("#cursor_lock_button").removeClass("icon-paused");
@@ -1582,7 +1582,7 @@
 
             window.alert("You are now in cursor lock mode. Press ESC to temporarily exit, and click on the screen to enter it again.");
 
-            const focusedWindow = client.id_to_window[client.topwindow];
+            const focusedWindow = client.id_to_window[client.focused_wid];
             focusedWindow.canvas.requestPointerLock();
 
             $("#cursor_lock_button").addClass("icon-toggled");
