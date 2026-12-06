@@ -13,7 +13,9 @@ body {
 }
 
 div.window canvas {
-  touch-action: none;
+  /* one finger drags are handled by the client (scrolling),
+     two finger gestures are left to the browser (local zoom and pan) */
+  touch-action: pinch-zoom;
   border-radius: 0 0 3px 3px;
 }
 
