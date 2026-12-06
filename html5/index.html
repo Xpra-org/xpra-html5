@@ -1056,6 +1056,25 @@
         client.init_clipboard();
       }
 
+      let native_keyboard = false;
+      let native_keyboard_shown = false;
+
+      //keep the device keyboard up when tapping the screen:
+      //without this, the tap moves the focus away from the pasteboard and the keyboard closes.
+      document.addEventListener("mousedown", function(e) {
+        if (native_keyboard_shown && e.target && e.target.tagName === "CANVAS") {
+          e.preventDefault();
+        }
+      }, true);
+      //iOS blurs the focused input on every tap, whatever we do with mousedown,
+      //so give the focus back to the pasteboard at the end of the tap:
+      //this still runs inside the user gesture, which iOS requires to (re)open the keyboard.
+      document.addEventListener("touchend", function(e) {
+        if (native_keyboard_shown && e.target && e.target.tagName === "CANVAS") {
+          $("#pasteboard")[0].focus();
+        }
+      }, true);
+
       function init_keyboard(client) {
         const Keyboard = window.SimpleKeyboard.default;
         let kb = new Keyboard({
@@ -1116,7 +1135,11 @@
           };
           client._keyb_process(pressed, e);
         }
-        const keyboard = getboolparam("keyboard", Utilities.isMobile());
+        //on phones and tablets, the keyboard button shows the device's own keyboard instead:
+        native_keyboard = getboolparam("native_keyboard", Utilities.isMobile());
+        //with the device keyboard, never show the on-screen keyboard as well
+        //(connect.html may still pass keyboard=true from previously saved settings):
+        const keyboard = !native_keyboard && getboolparam("keyboard", Utilities.isMobile());
         if (!keyboard) {
           $(".simple-keyboard").hide();
           $("#keyboard_button").removeClass("icon-toggled");
@@ -1126,7 +1149,30 @@
         }
       }
 
+      function set_native_keyboard(show) {
+        //the pasteboard is normally readonly so that tapping the screen does not pop up the keyboard,
+        //make it editable and focus it to bring up the device's keyboard:
+        const pasteboard = $("#pasteboard");
+        native_keyboard_shown = show;
+        if (show) {
+          pasteboard.prop("readonly", false);
+          //iOS zooms into inputs with a font size under 16px when they get the focus:
+          pasteboard.css({"position": "fixed", "left": "0", "bottom": "0", "width": "1px", "height": "1px", "opacity": "0", "font-size": "16px"});
+          pasteboard[0].focus();
+          $("#keyboard_button").addClass("icon-toggled");
+        } else {
+          pasteboard.blur();
+          pasteboard.prop("readonly", true);
+          pasteboard.css({"position": "absolute", "left": "-99em", "bottom": "", "width": "", "height": "", "opacity": "", "font-size": ""});
+          $("#keyboard_button").removeClass("icon-toggled");
+        }
+      }
+
       function toggle_keyboard() {
+        if (native_keyboard) {
+          set_native_keyboard(!native_keyboard_shown);
+          return;
+        }
         $(".simple-keyboard").toggle();
         if ($(".simple-keyboard").is(":visible")) {
           $("#keyboard_button").addClass("icon-toggled");
