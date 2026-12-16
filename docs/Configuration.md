@@ -5,7 +5,9 @@ but all the options can also be specified as URL parameters. ie:
 http://localhost:14500/?username=foo&keyboard_layout=fr
 ```
 
-Default values can be specified in the [default-settings.txt](../html5/default-settings.txt)
+Default values can be specified in the [default-settings.txt](../html5/default-settings.txt) file.\
+The browser downloads this file before connecting, so anyone who can load the client can read it:
+never put credentials in it, such as a `password`, a `token` or an encryption `key`.
 
 <details>
   <summary>Connection Options</summary>
