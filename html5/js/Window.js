@@ -214,7 +214,7 @@ class XpraWindow {
     let head =
         `<div id="head${wid}" class="windowhead"> ` +
         `<span class="windowicon"><img alt="window icon" class="windowicon" id="windowicon${wid}" /></span> ` +
-        `<span class="windowtitle" id="title${wid}">${this.title}</span> ` +
+        `<span class="windowtitle" id="title${wid}"></span> ` +
         `<span class="windowbuttons"> `;
     if (!jQuery(this.div).hasClass("modal")) {
       //modal windows cannot be minimized (see #204)
@@ -225,6 +225,8 @@ class XpraWindow {
         `<span id="close${wid}"><img alt="close" src="icons/close.png" /></span> ` +
         `</span></div>`;
     jQuery(this.div).prepend(head);
+    // the title is untrusted: never interpolate it into the markup above
+    jQuery(`#title${wid}`).text(this.title);
 
     jQuery(`#head${wid}`).click(() => {
       if (!this.minimized) {
@@ -643,7 +645,7 @@ class XpraWindow {
       if (this.title !== title) {
         this.title = title;
         this.log("title=", this.title);
-        jQuery(`#title${this.wid}`).html(this.title);
+        jQuery(`#title${this.wid}`).text(this.title);
         const trimmedTitle = Utilities.trimString(this.title, 30);
         jQuery(`#windowlistitemtitle${this.wid}`).text(trimmedTitle);
       }
