@@ -5200,10 +5200,15 @@ class XpraClient {
   }
 
   _process_open_url(packet) {
-    const url = packet[1];
+    const url = `${packet[1]}`;
     if (!this.open_url) {
       this.cwarn("Warning: received a request to open URL", Utilities.obfuscateURL(url));
       this.clog(" but opening of URLs is disabled");
+      return;
+    }
+    // the url is untrusted: a `javascript:` url would run in our origin
+    if (!/^(https?:\/\/|mailto:)/i.test(url)) {
+      this.cwarn("Warning: refusing to open URL with unsupported scheme", Utilities.obfuscateURL(url));
       return;
     }
     this.clog("opening url:", Utilities.obfuscateURL(url));
@@ -5211,9 +5216,13 @@ class XpraClient {
     if (!new_window || new_window.closed || typeof new_window.closed == "undefined") {
       //Popup blocked, display link in notification
       const summary = "Open URL";
-      const body = `<a href="${url}" rel="noopener" target="_blank">${url}</a>`;
+      const link = document.createElement("a");
+      link.href = url;
+      link.rel = "noopener";
+      link.target = "_blank";
+      link.textContent = url;
       const timeout = 10;
-      window.doNotification("", 0, summary, body, timeout, null, null, null, null, null);
+      window.doNotification("", 0, summary, link, timeout, null, null, null, null, null);
     }
   }
 }

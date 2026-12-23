@@ -39,13 +39,24 @@ $(function() {
     );
     const nID = `notification${nid}`;
     const a = $(
-      `<div id="${nID}" class="alert ${type}">` +
-      `<img class="notification_icon" id="notification_icon${nID}">` +
-      `<span class="title">${title}</span>` +
-      `<span class="message">${message}</span>` +
-      `<div class="dismiss">&#215;</div>` +
-      `</div>`
+      '<div class="alert">' +
+      '<img class="notification_icon">' +
+      '<span class="title"></span>' +
+      '<span class="message"></span>' +
+      '<div class="dismiss">&#215;</div>' +
+      '</div>'
     );
+    // the title, message and actions are untrusted:
+    // never interpolate them into the markup
+    a.attr("id", nID).addClass(type);
+    a.find(".notification_icon").attr("id", `notification_icon${nID}`);
+    a.find(".title").text(`${title}`);
+    if (message instanceof Node) {
+      // element built by the client itself, ie: the "Open URL" link
+      a.find(".message").append(message);
+    } else {
+      a.find(".message").text(`${message}`);
+    }
     const notifications_elements = $(NOTIFICATION_SELECTOR);
     notifications_elements.prepend(a);
     if (actions) {
@@ -122,9 +133,8 @@ $(function() {
     onAction,
     onClose
   ) {
-    const notification_button = $(
-      `<div class="notification_button" id=notification"${action_id}">${action_label}</div>`
-    );
+    const notification_button = $('<div class="notification_button"></div>');
+    notification_button.text(`${action_label}`);
     notification_button.on("click", function() {
       window.closeNotification(nid);
       if (onAction) {
