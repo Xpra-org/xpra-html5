@@ -3511,6 +3511,10 @@ class XpraClient {
   }
 
   _process_new_window(packet) {
+    // the window ID is used in markup and selectors, it must be a number:
+    if (!Number.isInteger(packet[1])) {
+      throw new TypeError(`invalid window ID: ${packet[1]}`);
+    }
     const metadata = packet[6] || {};
     if (metadata["tray"]) {
       this._process_new_tray(packet);
