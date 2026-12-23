@@ -448,13 +448,13 @@
         "info-response",
         function(e) {
           const info = e.data;
-          $("#endpoint").html(client.uri);
-          $("#server_display").html(client.server_display);
-          $("#server_platform").html(client.server_platform);
+          $("#endpoint").text(client.uri);
+          $("#server_display").text(client.server_display);
+          $("#server_platform").text(client.server_platform);
           if (client.server_load == null) {
-            $("#server_load").html("n/a");
+            $("#server_load").text("n/a");
           } else {
-            $("#server_load").html("" + client.server_load);
+            $("#server_load").text("" + client.server_load);
           }
 
           function toHHMMSS(t) {
@@ -468,11 +468,11 @@
             return s;
           }
           const elapsed = new Date().getTime() - client.client_start_time;
-          $("#session_connected").html(toHHMMSS(elapsed));
+          $("#session_connected").text(toHHMMSS(elapsed));
           if (client.server_ping_latency >= 0)
-            $("#server_latency").html(client.server_ping_latency);
+            $("#server_latency").text(client.server_ping_latency);
           if (client.client_ping_latency >= 0)
-            $("#client_latency").html(client.client_ping_latency);
+            $("#client_latency").text(client.client_ping_latency);
           //TODO:
           // * add packet counter to Protocol.js
           //"Packets Received"
@@ -592,6 +592,11 @@
             error_description
           }));
         } else if (!code) {
+          // the url is untrusted: a `javascript:` url would run in our origin
+          if (!/^https?:\/\//i.test(url)) {
+            client.disconnect("invalid keycloak authentication URL");
+            return;
+          }
           window.location.href = url;
         } else {
           history.replaceState({}, "", window.location.pathname);

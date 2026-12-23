@@ -1082,6 +1082,12 @@
         }
         command_category.addEventListener("change", command_category_changed);
 
+        // the labels and values come from the server and are untrusted:
+        // never build the options from markup
+        function add_option(select, label, value, selected) {
+          select.add(new Option(label, value, selected, selected));
+        }
+
         function safe_command(command) {
           return Utilities.removeChars('a-zA-Z0-9\\-%_/\\"', command);
         }
@@ -1120,15 +1126,7 @@
                   let entry = entries[e];
                   const command_exec = safe_command(entry.TryExec || entry.Exec);
                   const name = safe_name(entry.Name);
-                  if (default_start == command_exec) {
-                    $("select#command_entry").append(
-                      '<option selected="selected" value="' + command_exec + '">' + name + "</option>"
-                    );
-                  } else {
-                    $("select#command_entry").append(
-                      '<option value="' + command_exec + '">' + name + "</option>"
-                    );
-                  }
+                  add_option(command_entry, name, command_exec, default_start == command_exec);
                 }
                 $("select#command_entry").show();
                 $("#start_command").hide();
@@ -1138,15 +1136,7 @@
               command_category.innerText = null;
               for (let c in categories) {
                 let category = safe_name(categories[c]);
-                if (category == current_category) {
-                  $("select#command_category").append(
-                    '<option selected="selected">' + category + "</option>"
-                  );
-                } else {
-                  $("select#command_category").append(
-                    "<option>" + category + "</option>"
-                  );
-                }
+                add_option(command_category, category, category, category == current_category);
               }
               command_category_changed();
               $("select#command_category").show();
@@ -1200,14 +1190,11 @@
                 let desktop_session = desktop_sessions[d];
                 let attributes = response[desktop_session];
                 let command_exec = safe_command(attributes.TryExec || attributes.Exec);
-                let selected = "";
-                if (default_start_desktop && default_start_desktop == command_exec) {
-                  selected = ' selected="selected" ';
+                const selected = Boolean(default_start_desktop) && default_start_desktop == command_exec;
+                if (selected) {
                   default_start_desktop = null;
                 }
-                $("select#desktop_entry").append(
-                  "<option" + selected + ' value="' + command_exec + '">' + safe_name(desktop_session) + "</option>"
-                );
+                add_option(desktop_entry, safe_name(desktop_session), command_exec, selected);
               }
               desktop_entry_changed();
               $("select#desktop_entry").show();
@@ -1236,17 +1223,11 @@
               for (let d in displays) {
                 let display_option = displays[d];
                 let label = safe_session(display_option);
-                let selected = "";
                 let attr = response[display_option];
                 if (attr && attr.wmname) {
                   label = attr.wmname + " on " + display_option;
                 }
-                if (display == display_option) {
-                  selected = ' selected="selected" ';
-                }
-                $("select#select_shadow_display").append(
-                  "<option" + selected + ">" + label + "</option>"
-                );
+                add_option(select_shadow_display, label, display_option, display == display_option);
               }
               if (displays.length == 0) {
                 $("span#select_shadow_display_warning").show();
@@ -1289,13 +1270,7 @@
                 if (attributes.username) {
                   session_string += " (" + attributes.username + ")";
                 }
-                let selected = "";
-                if (display == session) {
-                  selected = ' selected="selected" ';
-                }
-                $("select#select_display").append(
-                  "<option" + selected + " value=" + session + ">" + safe_session(session_string) + "</option>"
-                );
+                add_option(select_display, safe_session(session_string), session, display == session);
                 count += 1;
               }
               if (count == 0) {
