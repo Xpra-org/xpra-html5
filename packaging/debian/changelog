@@ -3,8 +3,14 @@ xpra-html5 (22.2-r0-1) UNRELEASED; urgency=low
   * request the 'size-constraints' metadata
   * send the resize counter with the pointer events
   * snap window sizes to the application's resize increments
+  * security fixes:
+    - prevent script injection from window titles and notifications
+    - only open http, https and mailto URLs
+    - prevent script injection from the server data shown on the connect page
+    - only redirect to http and https URLs for keycloak authentication
+    - verify window IDs, show session information and clipboard test data as plain text
 
- -- Antoine Martin <antoine@xpra.org>  Thu, 03 Dec 2026 22:44:43 +0700
+ -- Antoine Martin <antoine@xpra.org>  Wed, 23 Dec 2026 17:07:03 +0100
 
 xpra-html5 (22.1-r0-1) UNRELEASED; urgency=low
 

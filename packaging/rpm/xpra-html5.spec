@@ -66,10 +66,16 @@ rm -rf $RPM_BUILD_ROOT
 %doc LICENSE
 
 %changelog
-* Thu Dec 03 2026 Antoine Martin <antoine@xpra.org> 22.2-0-1
+* Wed Dec 23 2026 Antoine Martin <antoine@xpra.org> 22.2-0-1
 - request the 'size-constraints' metadata
 - send the resize counter with the pointer events
 - snap window sizes to the application's resize increments
+- security fixes:
+    prevent script injection from window titles and notifications
+    only open http, https and mailto URLs
+    prevent script injection from the server data shown on the connect page
+    only redirect to http and https URLs for keycloak authentication
+    verify window IDs, show session information and clipboard test data as plain text
 
 * Tue Dec 01 2026 Antoine Martin <antoine@xpra.org> 22.1-0-1
 - missing display name to identify server sessions

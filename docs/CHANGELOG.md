@@ -2,10 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
-## [22.2] 2026-12-03
+## [22.2] 2026-12-23
 - [request the 'size-constraints' metadata](https://github.com/Xpra-org/xpra-html5/commit/910f172c4eb1201e8d02b71f7f60daac22ae082b)
 - [send the resize counter with the pointer events](https://github.com/Xpra-org/xpra-html5/commit/59273833bc0d7bbd20a57f00f0ad3443a729b631)
 - [snap window sizes to the application's resize increments](https://github.com/Xpra-org/xpra-html5/commit/f0a5fe8a3c3bbb642bf60bf3672dbe1382b5de8e)
+- security fixes:
+  - [prevent script injection from window titles and notifications](https://github.com/Xpra-org/xpra-html5/commit/62bde282e0761e5d004a5ac9d35c04d7cdb0ceb9)
+  - [only open `http`, `https` and `mailto` URLs](https://github.com/Xpra-org/xpra-html5/commit/62bde282e0761e5d004a5ac9d35c04d7cdb0ceb9)
+  - [prevent script injection from the server data shown on the connect page](https://github.com/Xpra-org/xpra-html5/commit/c4a6d879443e7f7a4fc4b2e49b330aa3a2925f8c)
+  - [only redirect to `http` and `https` URLs for keycloak authentication](https://github.com/Xpra-org/xpra-html5/commit/c4a6d879443e7f7a4fc4b2e49b330aa3a2925f8c)
+  - [verify window IDs, show session information and clipboard test data as plain text](https://github.com/Xpra-org/xpra-html5/commit/c4a6d879443e7f7a4fc4b2e49b330aa3a2925f8c)
 
 ## [22.1] 2026-12-01
 - [missing display name to identify server sessions](https://github.com/Xpra-org/xpra-html5/commit/43c6f7613bd00314ff1b1061ec0e5727bf1ef7da)
