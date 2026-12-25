@@ -115,6 +115,8 @@ class XpraClient {
     this.username = "";
     this.passwords = [];
     this.insecure = false;
+    this.encryption = false;
+    this.encryption_key = null;
     this.uri = "";
     this.packet_encoder = null;
     //connection options:
@@ -272,8 +274,6 @@ class XpraClient {
     this.aurora_codecs = {};
     this.mediasource_codecs = {};
     // encryption
-    this.encryption = false;
-    this.encryption_key = null;
     this.cipher_in_caps = null;
     this.cipher_out_caps = null;
     // detect locale change:
