@@ -60,3 +60,10 @@ test("the encryption settings are still used after re-connecting", () => {
   assert.equal(state.encryption, "AES");
   assert.equal(state.encryption_key, "secret");
 });
+
+test("we can still prompt for a password after re-connecting", () => {
+  const prompt = () => undefined;
+  const state = reconnect({password_prompt_fn: prompt, keycloak_prompt_fn: prompt});
+  assert.equal(state.password_prompt_fn, prompt);
+  assert.equal(state.keycloak_prompt_fn, prompt);
+});

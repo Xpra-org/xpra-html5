@@ -117,6 +117,8 @@ class XpraClient {
     this.insecure = false;
     this.encryption = false;
     this.encryption_key = null;
+    this.password_prompt_fn = null;
+    this.keycloak_prompt_fn = null;
     this.uri = "";
     this.packet_encoder = null;
     //connection options:
@@ -251,8 +253,6 @@ class XpraClient {
     this.capabilities = {};
     this.RGB_FORMATS = ["RGBX", "RGBA", "RGB"];
     this.disconnect_reason = null;
-    this.password_prompt_fn = null;
-    this.keycloak_prompt_fn = null;
     // audio
     this.audio = null;
     this.audio_enabled = false;
