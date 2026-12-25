@@ -73,14 +73,14 @@ for (const enabled of [false, true]) {
     // Native URIs currently allow these separators without percent encoding.
     const password = "private:/?&#@password";
     const fields = {ssl: {checked: true}, username: {value: "alice"}, password: {value: password},
-      server: {value: "example.test"}, port: {value: "14500"}, path: {value: "/"}};
+      server: {value: "example.test"}, port: {value: "14500"}, path: {value: "/"},
+      insecure: {checked: true}, webtransport: {checked: false}, aes: {checked: false}};
     context.document.getElementById = name => fields[name];
-    context.is_password_safe = () => true;
     context.FILE_PROPERTIES = ["key", "encoding"];
     context.get_URL_action = () => new Map([["display", ":1"]]);
     context.get_URL_props = () => new Map([["key", secret], ["encoding", "rgb"]]);
     context.do_add_prop = (prop, value, first) => `${first ? "?" : "&"}${prop}=${encodeURIComponent(value)}`;
-    const launcher = source("html5/connect.html").match(/function doConnectURI\(\) \{[\s\S]*?(?=\n      function downloadConnectionFile)/)[0];
+    const launcher = source("html5/connect.html").match(/function is_secure_connection\(\) \{[\s\S]*?(?=\n      function downloadConnectionFile)/)[0];
     vm.runInContext(launcher + "\ndoConnectURI();", context);
     assert.ok(context.window.location.includes(password));
     assert.ok(context.window.location.includes(`key=${secret}`));

@@ -512,6 +512,23 @@
         window.location = url;
       }
 
+      function is_secure_connection() {
+        return ["webtransport", "ssl", "aes"].some((id) => document.getElementById(id).checked);
+      }
+
+      function is_password_safe() {
+        if (document.getElementById("insecure").checked) {
+          return true;
+        }
+        if (!Utilities.hasSessionStorage()) {
+          // don't show the password on the URL
+          // which can be seen in the top bar and captured in the server logs
+          return false;
+        }
+        const host = document.getElementById("server").value;
+        return is_secure_connection() || Utilities.isSafeHost(host);
+      }
+
       function doConnectURI() {
         let url = "xpra+ws://";
         const ssl = document.getElementById("ssl").checked;
@@ -802,24 +819,6 @@
         ssl_input.checked = ssl;
         insecure_input.checked = insecure;
         webtransport_input.checked = webtransport;
-        const has_session_storage = Utilities.hasSessionStorage();
-
-        function is_secure_connection() {
-          return webtransport_input.checked || ssl_input.checked || aes_input.checked;
-        }
-
-        function is_password_safe() {
-          if (insecure_input.checked) {
-            return true;
-          }
-          if (!has_session_storage) {
-            // don't show the password on the URL
-            // which can be seen in the top bar and captured in the server logs
-            return false;
-          }
-          const host = document.getElementById("server").value;
-          return is_secure_connection() || Utilities.isSafeHost(host);
-        }
 
         function update_offscreen() {
           const ssl_enabled = document.getElementById("ssl").checked;
