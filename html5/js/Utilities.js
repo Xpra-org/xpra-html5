@@ -34,7 +34,7 @@ const Utilities = {
   },
 
   obfuscateParameter(prop, value) {
-    if (/^(passwords?\d*|tokens?\d*|key|encryption[-_]key|challenge[-_]response|authorization)$/i.test(prop)) {
+    if (/^(passwords?\d*|tokens?\d*|key(data)?|encryption[-_]key(data)?|challenge[-_]response|authorization)$/i.test(prop)) {
       return Utilities.obfuscate(value);
     }
     return typeof value === "string" ? Utilities.obfuscateURL(value) : value;

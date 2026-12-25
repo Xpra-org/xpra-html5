@@ -19,9 +19,9 @@ bandwidth limit and connection information. Packet encoders and compressors
 are advertised as explicit lists. Audio capabilities are exchanged after hello.
 
 Every outgoing hello must be smaller than 16 KiB. The check includes the
-eight-byte Xpra header and, when encryption is requested, reserves 32 bytes
-for an IV and encryption padding. Oversized handshakes close with a clear
-message before the hello is sent.
+eight-byte Xpra header, but not what encryption adds to it: the server's limit
+does not include it either. Oversized handshakes close with a clear message
+before the hello is sent.
 
 ## Manual validation, 2026-10-17
 

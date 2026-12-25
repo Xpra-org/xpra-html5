@@ -13,6 +13,7 @@
  * requires:
  *  lz4.js
  *  brotli_decode.js
+ *  SecureChannel.js
  */
 
 const CONNECT_TIMEOUT = 15_000;
@@ -27,13 +28,15 @@ class XpraProtocolWorkerHost {
     this.packet_handler = null;
   }
 
-  open(uri) {
+  open(uri, encryption) {
+    const message = {
+      c: "o",
+      u: uri,
+      e: encryption
+    };
     if (this.worker) {
       //re-use the existing worker:
-      this.worker.postMessage({
-        c: "o",
-        u: uri
-      });
+      this.worker.postMessage(message);
       return;
     }
     this.worker = new Worker("js/Protocol.js");
@@ -43,10 +46,7 @@ class XpraProtocolWorkerHost {
         const data = e.data;
         switch (data.c) {
           case "r":
-            this.worker.postMessage({
-              c: "o",
-              u: uri
-            });
+            this.worker.postMessage(message);
             break;
           case "p":
             if (this.packet_handler) {
@@ -87,22 +87,6 @@ class XpraProtocolWorkerHost {
   set_packet_handler = function(callback) {
     this.packet_handler = callback;
   };
-
-  set_cipher_in = function(caps, key) {
-    this.worker.postMessage({
-      c: "z",
-      p: caps,
-      k: key
-    });
-  };
-
-  set_cipher_out = function(caps, key) {
-    this.worker.postMessage({
-      c: "x",
-      p: caps,
-      k: key
-    });
-  };
 }
 
 
@@ -116,11 +100,8 @@ class XpraProtocol {
     this.packet_handler = null;
     this.websocket = null;
     this.raw_packets = [];
-    this.cipher_in_block_size = null;
-    this.cipher_in_params = null;
-    this.cipher_in_key = null;
-    this.cipher_out_params = null;
-    this.cipher_out_key = null;
+    this.channel = null; // only used with encryption
+    this.handshake_receive = null;
     this.rQ = []; // Receive queue
     this.sQ = []; // Send queue
     this.mQ = []; // Worker message queue
@@ -169,7 +150,11 @@ class XpraProtocol {
     return message;
   }
 
-  open(uri) {
+  /*
+   * `encryption` contains the options for `XpraSecureChannel`,
+   * the connection is only reported as open after its handshake has completed
+   */
+  open(uri, encryption) {
     const me = this;
     // (re-)init
     this.raw_packets = [];
@@ -178,6 +163,8 @@ class XpraProtocol {
     this.mQ = [];
     this.header = [];
     this.websocket = null;
+    this.channel = encryption ? new XpraSecureChannel(encryption) : null;
+    this.handshake_receive = null;
 
     function handle(packet) {
       me.packet_handler(packet);
@@ -199,11 +186,22 @@ class XpraProtocol {
         clearTimeout(me.verify_connected_timer);
         me.verify_connected_timer = 0;
       }
+      if (me.channel) {
+        me.start_encryption();
+        return;
+      }
       handle(["open"]);
     });
-    this.websocket.addEventListener("close", (event) =>
-      handle(["close", me.close_event_str(event)])
-    );
+    this.websocket.addEventListener("close", (event) => {
+      const reason = me.close_event_str(event);
+      if (me.channel && me.channel.sending && !me.channel.established) {
+        // the server does not tell us why it rejects us:
+        me.encryption_error(me.websocket, `the connection was closed during the encryption handshake: ${reason},`
+          + ` verify the ${me.channel.mode}`);
+        return;
+      }
+      handle(["close", reason]);
+    });
     this.websocket.onerror = (event) =>
       handle(["error", me.close_event_str(event), event.code || 0]);
     this.websocket.onmessage = function(e) {
@@ -237,6 +235,71 @@ class XpraProtocol {
     this.rQ = [];
     //and just tell the client to close (it may still try to re-connect):
     this.packet_handler(["close", message]);
+  }
+
+  start_encryption() {
+    const websocket = this.websocket;
+    const send = (message) => {
+      if (this.websocket !== websocket) {
+        throw new Error("the connection is closed");
+      }
+      websocket.send(XpraCrypto.concat(XpraSecureChannel.make_header(message.length), message));
+    };
+    const receive = (size) => new Promise((resolve, reject) => {
+      this.handshake_receive = (header, data) => {
+        if (data.length === size) {
+          resolve(data);
+        } else {
+          reject(new Error("invalid encryption handshake message size"));
+        }
+      };
+    });
+    this.channel.handshake(send, receive)
+      .then(() => {
+        if (this.websocket === websocket) {
+          this.packet_handler(["open"]);
+        }
+      })
+      .catch((error) => this.encryption_error(websocket, error.message));
+  }
+
+  encryption_error(websocket, message) {
+    if (!websocket || this.websocket !== websocket) {
+      // this connection was closed already
+      return;
+    }
+    this.error("encryption error:", message);
+    this.close();
+    this.header = [];
+    this.rQ = [];
+    // using the same settings again would also fail, so don't re-connect:
+    this.packet_handler(["connection-close", message]);
+  }
+
+  process_encrypted_data(header, data) {
+    if (this.handshake_receive) {
+      const receive = this.handshake_receive;
+      this.handshake_receive = null;
+      receive(header, data);
+      return;
+    }
+    const websocket = this.websocket;
+    this.channel.open(header, data)
+      .then(([packet_header, packet_data]) => {
+        if (this.websocket === websocket && this.check_flags(packet_header)) {
+          this.process_packet_data(packet_header, packet_data);
+        }
+      }, (error) => this.encryption_error(websocket, error.message));
+  }
+
+  check_flags(header) {
+    //ignore 0x8: this flag is unused client-side:
+    const proto_flags = header[1] & ~0x8;
+    if (proto_flags > 1 && proto_flags !== 0x10) {
+      this.protocol_error(`we can't handle this protocol flag yet: ${proto_flags}`);
+      return false;
+    }
+    return true;
   }
 
   process_receive_queue() {
@@ -273,6 +336,10 @@ class XpraProtocol {
 
       //verify the header format:
       if (this.header[0] !== 80) {
+        if (this.channel) {
+          this.encryption_error(this.websocket, "the server is not using encryption");
+          return false;
+        }
         let message = `invalid packet header format: ${this.header[0]}`;
         if (this.header.length > 1) {
           let hex = "";
@@ -292,27 +359,19 @@ class XpraProtocol {
       return true;
     }
 
-    //ignore 0x8: this flag is unused client-side:
-    let proto_flags = this.header[1] & ~0x8;
-    const encrypted = proto_flags & 0x2;
-    if (encrypted) {
-      proto_flags = proto_flags & ~0x2;
-    }
-    if (proto_flags > 1 && proto_flags !== 0x10) {
-      this.protocol_error(`we can't handle this protocol flag yet: ${proto_flags}`);
+    if (this.channel) {
+      if (!XpraSecureChannel.is_encrypted(this.header)) {
+        this.encryption_error(this.websocket, "the server is not using encryption");
+        return false;
+      }
+    } else if (this.header[1] & XpraSecureChannel.FLAGS_CIPHER) {
+      this.protocol_error("encrypted packet received, but encryption is not enabled");
+      return false;
+    } else if (!this.check_flags(this.header)) {
       return false;
     }
 
-    let packet_size = [4, 5, 6, 7].reduce((accumulator, value) => accumulator * 0x1_00 + this.header[value], 0);
-
-    // add padding if encryption is enabled
-    let padding = 0;
-    if (encrypted && this.cipher_in_block_size > 0) {
-      // PKCS#7 has always at least one byte of padding!
-      padding = this.cipher_in_block_size - packet_size % this.cipher_in_block_size;
-
-      packet_size += padding;
-    }
+    const packet_size = [4, 5, 6, 7].reduce((accumulator, value) => accumulator * 0x1_00 + this.header[value], 0);
 
     // verify that we have enough data for the full payload:
     let rsize = this.rQ.reduce((accumulator, value) => accumulator + value.length, 0);
@@ -349,37 +408,10 @@ class XpraProtocol {
       }
     }
 
-    // decrypt if needed
-    if (encrypted) {
-      if (!this.cipher_in_key) {
-        this.protocol_error("encrypted packet received, but no decryption is configured");
-        return false;
-      }
-      // extract the iv:
-      const iv = packet_data.slice(0, 16);
-      const encrypted_data = packet_data.subarray(16);
-      this.cipher_in_params["iv"] = iv;
-      // console.log("decrypt", packet_data.byteLength, "bytes, padding=", padding, JSON.stringify(this.cipher_in_params), packet_data);
-      crypto.subtle.decrypt(this.cipher_in_params, this.cipher_in_key, encrypted_data)
-        .then(decrypted => {
-          // console.log("decrypted", decrypted.byteLength, "bytes, padding=", padding);
-          const expected_length = packet_size - padding - iv.length;
-          if (!decrypted || decrypted.byteLength < expected_length) {
-            this.protocol_error(` expected ${expected_length} bytes, but got ${decrypted.byteLength}`);
-            return false;
-          }
-          if (decrypted.byteLength === packet_size - padding) {
-            packet_data = new Uint8Array(decrypted);
-          } else {
-            packet_data = new Uint8Array(decrypted.slice(0, packet_size - padding));
-          }
-          // console.log("packet data:", packet_data);
-          this.process_packet_data(header, packet_data);
-        })
-        .catch(err => this.protocol_error("failed to decrypt data: " + err));
+    if (this.channel) {
+      this.process_encrypted_data(header, packet_data);
       return true;
     }
-
     this.process_packet_data(header, packet_data);
     return true;
   }
@@ -470,25 +502,7 @@ class XpraProtocol {
         this.error(error);
         continue;
       }
-      let payload_size = bdata.length;
-
-      if (this.cipher_out_key) {
-        //console("encrypting", packet[0], "packet using", JSON.stringify(this.cipher_out_params), ":", bdata);
-        const iv = Utilities.getSecureRandomBytes(16);
-        this.cipher_out_params["iv"] = iv;
-        crypto.subtle.encrypt(this.cipher_out_params, this.cipher_out_key, bdata)
-          .then(encrypted => {
-            const enc_u8 = new Uint8Array(encrypted);
-            const packet_data = new Uint8Array(iv.byteLength + enc_u8.byteLength);
-            packet_data.set(iv, 0);
-            packet_data.set(enc_u8, iv.byteLength);
-            payload_size += iv.byteLength;
-            this.send_packet(packet_data, payload_size, true);
-          })
-          .catch(err => this.protocol_error("failed to encrypt packet: " + err));
-        return;
-      }
-      this.send_packet(bdata, payload_size, false);
+      this.send_packet(bdata);
     }
   }
 
@@ -505,13 +519,21 @@ class XpraProtocol {
     return header;
   }
 
-  send_packet(bdata, payload_size, encrypted) {
+  send_packet(bdata) {
     const level = 0;
-    let proto_flags = 0x10;
-    if (encrypted) {
-      proto_flags |= 0x2;
+    const proto_flags = 0x10;
+    const header = this.make_packet_header(proto_flags, level, bdata.byteLength);
+    if (this.channel) {
+      const websocket = this.websocket;
+      this.channel.seal(header, bdata)
+        .then((packet) => {
+          if (this.websocket === websocket) {
+            websocket.send(packet);
+          }
+        })
+        .catch((error) => this.encryption_error(websocket, error.message));
+      return;
     }
-    const header = this.make_packet_header(proto_flags, level, payload_size);
     const actual_size = bdata.byteLength;
     const packet = new Uint8Array(8 + actual_size);
     packet.set(header, 0);
@@ -553,115 +575,6 @@ class XpraProtocol {
   set_packet_handler(callback) {
     this.packet_handler = callback;
   }
-
-  set_cipher_in(caps, key) {
-    // console.log("configuring cipher in:", caps);
-    this.setup_cipher(caps, key, "decrypt", (block_size, params, crypto_key) => {
-      // console.log("cipher in configured, params=", JSON.stringify(params));
-      this.cipher_in_block_size = block_size;
-      this.cipher_in_params = params;
-      this.cipher_in_key = crypto_key;
-    });
-  }
-
-  set_cipher_out(caps, key) {
-    // console.log("configuring cipher out:", caps);
-    this.setup_cipher(caps, key, "encrypt", (block_size, params, crypto_key) => {
-      // console.log("cipher out configured, params=", JSON.stringify(params));
-      this.cipher_out_params = params;
-      this.cipher_out_key = crypto_key;
-    });
-  }
-
-  setup_cipher(caps, key, usage, setup_function) {
-    if (!key) {
-      throw "missing encryption key";
-    }
-
-    const cipher = caps["cipher"] || "AES";
-    if (cipher !== "AES") {
-      throw `unsupported encryption specified: '${cipher}'`;
-    }
-
-    const DEFAULT_MODE = "CBC";
-    const mode = caps["mode"] || DEFAULT_MODE;
-    let block_size = 0;
-    if (mode === "CBC") {
-      block_size = 16;
-    } else if (!["GCM", "CTR"].includes(mode)) {
-      throw `unsupported AES mode '${mode}'`;
-    }
-
-    const iv = caps["iv"];
-    if (!iv) {
-      throw "missing IV";
-    }
-
-    const salt = Utilities.u8(caps["key_salt"]);
-    if (!salt) {
-      throw "missing salt";
-    }
-
-    const iterations = caps["key_stretch_iterations"];
-    if (iterations < 1000 || iterations > 1000000) {
-      throw `invalid number of iterations: ${iterations}`;
-    }
-
-    const DEFAULT_KEYSIZE = 32;
-    const key_size = caps["key_size"] || DEFAULT_KEYSIZE;
-    if (![32, 24, 16].includes(key_size)) {
-      throw `invalid key size '${key_size}'`;
-    }
-
-    const DEFAULT_KEYSTRETCH = "PBKDF2";
-    const key_stretch = caps["key_stretch"] || DEFAULT_KEYSTRETCH;
-    if (key_stretch.toUpperCase() !== "PBKDF2") {
-      throw `invalid key stretching function ${key_stretch}`;
-    }
-
-    const DEFAULT_KEY_HASH = "SHA-1";
-    let key_hash = (caps["key_hash"] || DEFAULT_KEY_HASH).toUpperCase();
-    if (key_hash.startsWith("SHA") && !key_hash.startsWith("SHA-")) {
-      key_hash = "SHA-" + key_hash.substring(3);
-    }
-
-    const params = {
-      name: "AES-" + mode, //ie: "AES-CBC"
-      iv: Utilities.u8(iv),
-    }
-
-    console.log("importing", "PBKDF2", "key", Utilities.obfuscate(key));
-    crypto.subtle.importKey("raw", Utilities.u8(key), {
-        name: "PBKDF2"
-      }, false, ["deriveKey", "deriveBits"])
-      .then(imported_key => {
-        console.log("imported key:", Utilities.obfuscate(imported_key));
-        console.log("deriving", key_size * 8, "bits", mode, "key with:", iterations, key_hash);
-        console.log("salt=", salt);
-        // now stretch it to get the real key:
-        crypto.subtle.deriveKey({
-            name: "PBKDF2",
-            salt: salt,
-            iterations: iterations,
-            hash: {
-              name: key_hash
-            },
-          }, imported_key, {
-            name: "AES-" + mode,
-            length: key_size * 8,
-          }, false, [usage], )
-          .then(crypto_key => {
-            console.log("derived key for", usage, "usage:", Utilities.obfuscate(crypto_key));
-            setup_function(block_size, params, crypto_key);
-          })
-          .catch(err => {
-            this.protocol_error("failed to derive AES key: " + err);
-          });
-      })
-      .catch(err => {
-        this.protocol_error("failed to import AES key: " + err);
-      });
-  }
 }
 
 /*
@@ -680,7 +593,8 @@ if (
     "lib/lz4.js",
     "lib/brotli_decode.js",
     "lib/rencode.js",
-    "Utilities.js"
+    "Utilities.js",
+    "SecureChannel.js"
   );
   // make protocol instance
   const protocol = new XpraProtocol();
@@ -710,16 +624,10 @@ if (
       const data = e.data;
       switch (data.c) {
         case "o":
-          protocol.open(data.u);
+          protocol.open(data.u, data.e);
           break;
         case "s":
           protocol.send(data.p);
-          break;
-        case "x":
-          protocol.set_cipher_out(data.p, data.k);
-          break;
-        case "z":
-          protocol.set_cipher_in(data.p, data.k);
           break;
         case "c":
           // close the connection

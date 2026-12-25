@@ -341,12 +341,4 @@ class XpraWebTransportProtocol {
   set_packet_handler(callback) {
     this.packet_handler = callback;
   }
-
-  set_cipher_in(caps, key) {
-    throw "not supported with WebTransport";
-  }
-
-  set_cipher_out(caps, key) {
-    throw "not supported with WebTransport";
-  }
 }

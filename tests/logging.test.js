@@ -30,6 +30,7 @@ function load(logCredentials = false) {
   vm.runInContext(utilities + "\nglobalThis.Utilities = Utilities;", context);
   vm.runInContext(source("html5/js/Constants.js"), context);
   vm.runInContext(source("html5/js/Client.js") + "\nglobalThis.XpraClient = XpraClient;", context);
+  vm.runInContext(source("html5/js/SecureChannel.js"), context);
   vm.runInContext(source("html5/js/Protocol.js") + "\nglobalThis.XpraProtocol = XpraProtocol;", context);
   return {context, logs, utilities: context.Utilities};
 }
@@ -74,16 +75,16 @@ for (const enabled of [false, true]) {
     const password = "private:/?&#@password";
     const fields = {ssl: {checked: true}, username: {value: "alice"}, password: {value: password},
       server: {value: "example.test"}, port: {value: "14500"}, path: {value: "/"},
-      insecure: {checked: true}, webtransport: {checked: false}, aes: {checked: false}};
+      insecure: {checked: true}, webtransport: {checked: false}, aes: {checked: true}, key: {value: secret}};
     context.document.getElementById = name => fields[name];
-    context.FILE_PROPERTIES = ["key", "encoding"];
+    context.FILE_PROPERTIES = ["encoding"];
     context.get_URL_action = () => new Map([["display", ":1"]]);
-    context.get_URL_props = () => new Map([["key", secret], ["encoding", "rgb"]]);
+    context.get_URL_props = () => new Map([["encoding", "rgb"]]);
     context.do_add_prop = (prop, value, first) => `${first ? "?" : "&"}${prop}=${encodeURIComponent(value)}`;
     const launcher = source("html5/connect.html").match(/function is_secure_connection\(\) \{[\s\S]*?(?=\n      function downloadConnectionFile)/)[0];
     vm.runInContext(launcher + "\ndoConnectURI();", context);
     assert.ok(context.window.location.includes(password));
-    assert.ok(context.window.location.includes(`key=${secret}`));
+    assert.ok(context.window.location.includes(`&encryption=AES&keydata=${secret}`));
     const logged = logs.find(args => args[0] === "opening client url=")[1];
     assert.equal(logged.includes(password), enabled);
     assert.equal(logged.includes(secret), enabled);
@@ -129,27 +130,37 @@ for (const enabled of [false, true]) {
     assert.equal(logs.at(-1)[2][1].challenge_response, expected);
   });
 
-  test(`${mode}: AES derivation receives the original key`, async () => {
+  test(`${mode}: the encryption key and password are only given to the protocol`, async () => {
     const {context, logs} = load(enabled);
-    const imported = [];
-    context.crypto = {subtle: {
-      importKey(...args) {
-        imported.push(Buffer.from(args[1]).toString());
-        return webcrypto.subtle.importKey(...args);
-      },
-      deriveKey: (...args) => webcrypto.subtle.deriveKey(...args),
-    }};
-    const protocol = new context.XpraProtocol();
-    const key = await new Promise((resolve, reject) => {
-      protocol.protocol_error = reject;
-      protocol.setup_cipher({iv: "0123456789abcdef", key_salt: "salt", key_stretch_iterations: 1000},
-        secret, "encrypt", (blockSize, params, cryptoKey) => resolve(cryptoKey));
-    });
-    assert.deepEqual(imported, [secret]);
-    assert.equal(key.algorithm.name, "AES-CBC");
-    assert.equal(logs.find(args => args[0] === "importing")[3], expected);
-    if (!enabled) {
+    const key = "8f0b1d7e5a93c4426de1f0772b8c35a9e64d1f02bb7790cc13fa5e6428d9b701";
+    for (const settings of [{encryption_key: key}, {passwords: [secret]}, {passwords: []}]) {
+      logs.length = 0;
+      const opened = [];
+      const client = Object.create(context.XpraClient.prototype);
+      Object.assign(client, {
+        encryption: "AES", encryption_key: null, encryption_padding: null, passwords: [],
+        host: "example.test", port: 14500, path: "/", schedule_open_timer() {}, on_connection_progress() {},
+        password_prompt_fn: (heading, callback) => callback(secret),
+        initialize_workers(encryption) {
+          this.protocol = {set_packet_handler() {}, open: (uri, options) => opened.push(options)};
+          this.open_protocol(encryption);
+        },
+      }, settings);
+      client.connect();
+      assert.equal(opened.length, 1);
+      const options = plain(opened[0]);
+      assert.equal(options.padding, 256);
+      if (settings.encryption_key) {
+        assert.equal(Buffer.from(Object.values(options.key)).toString("hex"), key);
+        assert.equal(options.password, undefined);
+      } else {
+        assert.equal(options.password, secret);
+        assert.equal(options.key, undefined);
+        // still needed for authentication:
+        assert.deepEqual(client.passwords, [secret]);
+      }
       assert.ok(!JSON.stringify(logs).includes(secret));
+      assert.ok(!JSON.stringify(logs).includes(key));
     }
   });
 }
@@ -157,7 +168,7 @@ for (const enabled of [false, true]) {
 test("encoded URL parameter names, repeated secrets and malformed names are hidden", () => {
   const {utilities} = load();
   for (const url of [
-    `https://alice:${secret}@example.test/?password=${secret}&token0=${secret}&key=${secret}`,
+    `https://alice:${secret}@example.test/?password=${secret}&token0=${secret}&key=${secret}&keydata=${secret}`,
     `./index.html?p%61ssword=${secret}&TOKEN1=${secret}&encryption-key=${secret}`,
     `./index.html#password=${secret}&password=${secret}&encoding=rgb`,
     `./index.html?%ZZ=${secret}&encoding=rgb`,

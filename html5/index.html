@@ -38,6 +38,7 @@
 
     <script type="text/javascript" src="js/Utilities.js"></script>
     <script type="text/javascript" src="js/Keycodes.js"></script>
+    <script type="text/javascript" src="js/SecureChannel.js"></script>
     <script type="text/javascript" src="js/Protocol.js"></script>
     <script type="text/javascript" src="js/WebTransport.js"></script>
     <script type="text/javascript" src="js/Constants.js"></script>
@@ -666,8 +667,9 @@
         const ssl = getboolparam("ssl", https);
         const webtransport = getboolparam("webtransport", false);
         const path = getstrparam("path", ALLOWED_CHARS + "/") || window.location.pathname;
-        const encryption = getstrparam("encryption") || "";
-        const key = getstrparam("key") || null;
+        const key = getparam("key") || null;
+        const encryption = getstrparam("encryption") || (key ? "AES" : "");
+        const padding = getparam("padding");
         const keyboard_layout = getstrparam("keyboard_layout") || null;
         const start = getstrparam("start");
         const exit_with_children = getboolparam("exit_with_children", false);
@@ -912,11 +914,10 @@
 
         // check for encryption parameters
         if (encryption && ["0", "false", "no", "disabled"].indexOf(encryption.toLowerCase()) < 0) {
-          client.encryption = encryption.toUpperCase().replace(/[^0-9A-Z_\+-]/gi, '');
-          if (key) {
-            client.encryption_key = key;
-          }
-          console.log("encryption:", client.encryption);
+          client.encryption = encryption.toUpperCase();
+          client.encryption_key = key;
+          client.encryption_padding = padding;
+          clog("encryption:", client.encryption);
         }
 
         // attach a callback for when client closes
@@ -1579,6 +1580,9 @@
         init_auth_autosubmit();
 
         client = init_client();
+        // this may be needed before connecting, for encryption:
+        client.password_prompt_fn = password_prompt_fn;
+        client.keycloak_prompt_fn = keycloak_prompt_fn;
         addEventListener(
           "unload",
           () => {
@@ -1648,8 +1652,6 @@
             }
           }
         });
-        client.password_prompt_fn = password_prompt_fn;
-        client.keycloak_prompt_fn = keycloak_prompt_fn;
         $("#fullscreen").on("click", function(e) {
           toggle_fullscreen();
         });

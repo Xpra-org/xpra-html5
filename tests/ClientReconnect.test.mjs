@@ -56,9 +56,10 @@ function reconnect(settings) {
 }
 
 test("the encryption settings are still used after re-connecting", () => {
-  const state = reconnect({encryption: "AES", encryption_key: "secret"});
+  const state = reconnect({encryption: "AES", encryption_key: "secret", encryption_padding: "0"});
   assert.equal(state.encryption, "AES");
   assert.equal(state.encryption_key, "secret");
+  assert.equal(state.encryption_padding, "0");
 });
 
 test("we can still prompt for a password after re-connecting", () => {

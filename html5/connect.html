@@ -20,6 +20,7 @@
     <script type="text/javascript" src="js/RgbHelpers.js"></script>
     <script type="text/javascript" src="js/VideoDecoder.js"></script>
     <script type="text/javascript" src="js/Utilities.js"></script>
+    <script type="text/javascript" src="js/SecureChannel.js"></script>
     <script type="text/javascript" src="js/OffscreenDecodeWorkerHelper.js"></script>
 
     <script src="js/lib/jquery.js"></script>
@@ -70,16 +71,11 @@
             </span>
             <br />
             <span id="encryption-span">
-              <input type="checkbox" id="aes" />
-              <span id="aes-label"> AES</span>
-              <select id="encryption">
-                <option value="AES-CBC">AES-CBC</option>
-                <option value="AES-CTR">AES-CTR</option>
-                <option value="AES-GCM">AES-GCM</option>
-              </select>
+              <input type="checkbox" id="aes" /> AES
+              <input type="hidden" id="encryption" />
             </span>
             <span id="encryption-key-span">
-              <input type="password" class="form-control" id="key" autocomplete="on" placeholder="AES-KEY" size="32" maxlength="256" />
+              <input type="password" class="form-control" id="key" autocomplete="on" placeholder="AES key (optional)" title="Without a key, the password is used for encryption" size="32" maxlength="256" />
               <img id="toggle-key" class="field-icon" src="./icons/eye-slash.png" alt="toggle encryption key visibility" />
             </span>
             <br />
@@ -576,6 +572,13 @@
           }
         }
         const props = get_URL_props(FILE_PROPERTIES);
+        if (document.getElementById("aes").checked) {
+          props.set("encryption", "AES");
+          const key = document.getElementById("key").value;
+          if (key) {
+            props.set("keydata", key);
+          }
+        }
         props.delete("server");
         props.delete("port");
         props.delete("username");
@@ -599,6 +602,13 @@
           data += "mode=wss\n";
         } else {
           data += "mode=ws\n";
+        }
+        if (document.getElementById("aes").checked) {
+          data += "encryption=AES\n";
+          const key = document.getElementById("key").value;
+          if (key) {
+            data += "encryption-keydata=" + key + "\n";
+          }
         }
         const url_action = get_URL_action();
         const display = url_action.get("display");
@@ -867,43 +877,25 @@
         }
 
         function update_aes() {
-          if (aes_input.checked) {
-            $("select#encryption").find("option[value='']").remove();
-            $("select#encryption").show();
-            $("img#toggle-key").show();
-            $("span#aes-label").hide();
-            $("span#encryption-key-span").show();
-            const key_input = document.getElementById("key");
-            if (!key_input.value) {
-              key_input.focus();
-            }
-          } else {
-            $("select#encryption").hide();
-            $("select#encryption").append('<option value="" selected="selected"></option>');
-            $("img#toggle-key").hide();
-            $("span#aes-label").show();
-            $("span#encryption-key-span").hide();
-          }
+          // the key is ignored if encryption is disabled:
+          document.getElementById("encryption").value = aes_input.checked ? "AES" : "no";
+          $("span#encryption-key-span").toggle(aes_input.checked);
           update_insecure();
         }
-        const encryption = (getstrparam("encryption") || "").toUpperCase();
-        if (encryption) {
-          let enc = encryption.split("-")[0];
-          if (enc == "AES") {
-            aes_input.checked = true;
-            let enc_mode = encryption.split("-")[1] || "CBC";
-            document.getElementById("encryption").value = "AES-" + enc_mode;
-          }
-        }
+        const aes_unavailable = XpraSecureChannel.get_unavailable_reason();
+        document.getElementById("encryption-span").title = aes_unavailable;
+        const encryption = (getstrparam("encryption") || "no").toLowerCase();
+        aes_input.checked = !["0", "false", "no", "disabled"].includes(encryption);
         webtransport_input.onchange = function() {
           // disable ssl and aes:
           ssl_input.disabled = webtransport_input.checked;
-          aes_input.disabled = webtransport_input.checked;
           if (webtransport_input.checked) {
             // ssl is implied, so show it as enabled:
             ssl_input.checked = true;
             aes_input.checked = false;
           }
+          // if encryption was requested then we don't disable it silently, connecting will show the error:
+          aes_input.disabled = webtransport_input.checked || (aes_unavailable !== "" && !aes_input.checked);
           update_aes();
           host_address_changed();
           update_insecure();
@@ -912,7 +904,7 @@
           if (ssl_input.checked) {
             aes_input.checked = false;
           }
-          update_insecure();
+          update_aes();
           update_offscreen();
         }
         aes_input.onchange = update_aes;
@@ -1355,7 +1347,7 @@
 
         var target_changed_timer = 0;
         let ajax_delay = 2000;
-        let watched_elements = ["server", "port", "ssl", "encryption", "aes"];
+        let watched_elements = ["server", "port", "ssl", "aes"];
         var host_address = "";
 
         function cancel_changed_timer() {

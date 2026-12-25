@@ -22,8 +22,9 @@ never put credentials in it, such as a `password`, a `token` or an encryption `k
 | `insecure`        | Allow sending of passwords over unencrypted connections                                                                       | No                      |
 | `path`            | The WebSocket path to connect to (usually not needed)                                                                         | `*1`                    |
 | `display`         | The display to connect to (for proxy servers)                                                                                 |                         |
-| `encryption`      | To enable encryption, specify `AES-CBC`, `AES-CTR` or `AES-CFB` (see [#94](https://github.com/Xpra-org/xpra-html5/issues/94)) |
-| `key`             | The `AES` encryption key to use                                                                                               |
+| `encryption`      | Specify `AES` to enable [encryption](#encryption)                                                                             | No, unless there is a `key` |
+| `key`             | The encryption key, the `password` is used for encryption if there is no key                                                  |                         |
+| `padding`         | Hides the size of small packets, by rounding it up to a multiple of this value, `0` to disable                                | `256`                   |
 | `sharing`         | Allow other clients to connect to the same session                                                                            | No                      |
 | `steal`           | Take over the session and disconnect any existing client(s)                                                                   | Yes                     |
 | `reconnect`       | Automatically reconnect when the connection drops                                                                             | Yes                     |
@@ -32,6 +33,22 @@ never put credentials in it, such as a `password`, a `token` or an encryption `k
 
 `*1` the default values for the server host, port and SSL status will mirror that of the connection
 which was used to load the HTMl5 client (as found in the browser's URL bar), and those values don't usually need to be modified.
+
+</details>
+
+<details>
+  <summary id="encryption">Encryption</summary>
+
+This requires Xpra 8.0 or later, with [AES encryption](https://github.com/Xpra-org/xpra/blob/master/docs/Network/AES.md)
+enabled for the server's socket.\
+The key must be the same as the server's: 32 random bytes, encoded in hexadecimal or base64.
+Use hexadecimal in URL parameters: a `+` would have to be escaped.
+
+Web browsers only allow this with pages loaded from `https` or `localhost`,
+and `X25519` requires Chrome 133, Firefox 130 or Safari 17.
+
+This encryption only protects the connection used by the client, not the web pages themselves:
+if the pages are loaded over a network that is not trusted, use `https` for them.
 
 </details>
 

@@ -117,6 +117,7 @@ class XpraClient {
     this.insecure = false;
     this.encryption = false;
     this.encryption_key = null;
+    this.encryption_padding = null;
     this.password_prompt_fn = null;
     this.keycloak_prompt_fn = null;
     this.uri = "";
@@ -273,9 +274,6 @@ class XpraClient {
     this.server_audio_codecs = [];
     this.aurora_codecs = {};
     this.mediasource_codecs = {};
-    // encryption
-    this.cipher_in_caps = null;
-    this.cipher_out_caps = null;
     // detect locale change:
     this.browser_language = Utilities.getFirstBrowserLanguage();
     this.browser_language_change_embargo_time = 0;
@@ -541,6 +539,17 @@ class XpraClient {
   }
 
   connect() {
+    let encryption;
+    try {
+      encryption = this.get_encryption_options();
+    } catch (error) {
+      this.disconnect(error.message);
+      return;
+    }
+    if (encryption && !encryption.key && !encryption.password) {
+      this.prompt_encryption_password();
+      return;
+    }
     let details = `${this.host}:${this.port}${this.path}`;
     if (this.ssl) {
       details += " with ssl";
@@ -548,15 +557,50 @@ class XpraClient {
     this.schedule_open_timer();
     this.on_connection_progress("Connecting to server", details, 30);
     // open the web socket, started it in a worker if available
-    // check we have enough information for encryption
-    if (this.encryption && !this.encryption_key) {
-      this.disconnect("no key specified for encryption");
-      return;
-    }
-    this.initialize_workers();
+    this.initialize_workers(encryption);
   }
 
-  initialize_workers() {
+  get_encryption_options() {
+    if (!this.encryption) {
+      return null;
+    }
+    if (this.encryption !== "AES") {
+      throw new Error(`unsupported encryption '${this.encryption}', only 'AES' is supported`);
+    }
+    if (this.webtransport) {
+      throw new Error("encryption cannot be used with WebTransport");
+    }
+    const unavailable = XpraSecureChannel.get_unavailable_reason();
+    if (unavailable) {
+      throw new Error(unavailable);
+    }
+    const options = {padding: XpraSecureChannel.parse_padding(this.encryption_padding)};
+    if (this.encryption_key) {
+      options.key = XpraSecureChannel.parse_key(this.encryption_key);
+    } else {
+      // the same password will be used again for authentication
+      this.restore_password();
+      options.password = this.passwords[0];
+    }
+    return options;
+  }
+
+  prompt_encryption_password() {
+    if (!this.password_prompt_fn) {
+      this.disconnect("encryption requires a key or a password");
+      return;
+    }
+    this.password_prompt_fn(`Encrypting the connection to ${this.host}:${this.port} requires a password`, (password) => {
+      if (!password) {
+        this.disconnect("password prompt cancelled");
+        return;
+      }
+      this.passwords.push(password);
+      this.connect();
+    });
+  }
+
+  initialize_workers(encryption) {
     // detect webworker support and degrade gracefully
     if (window.Worker) {
       this.clog("we have webworker support");
@@ -572,7 +616,7 @@ class XpraClient {
     } else {
       this.protocol = new XpraProtocol();
     }
-    this.open_protocol();
+    this.open_protocol(encryption);
 
     this.decode_worker_timeout = false;
     if (!DECODE_WORKER) {
@@ -652,7 +696,7 @@ class XpraClient {
     decode_worker.postMessage({cmd: "check", encodings: this.check_encodings});
   }
 
-  open_protocol() {
+  open_protocol(encryption) {
     // set protocol to deliver packets to our packet router
     this.protocol.set_packet_handler((packet) => this._route_packet(packet));
     // make uri
@@ -675,7 +719,7 @@ class XpraClient {
     // do open
     this.uri = uri;
     this.on_connection_progress("Opening WebSocket connection", uri, 50);
-    this.protocol.open(uri);
+    this.protocol.open(uri, encryption);
     console.log("open_protocol() done");
   }
 
@@ -1375,9 +1419,9 @@ class XpraClient {
       }
     }
     const packet = [PACKET_TYPES.hello, this.capabilities];
-    // Include the protocol header and reserve an IV and a full block of AES padding.
-    const wire_size = rencode(packet).length + 8 + (this.encryption ? 32 : 0);
-    this.debug("network", "hello wire size (including encryption allowance):", wire_size);
+    // Include the protocol header, the server's limit does not include encryption.
+    const wire_size = rencode(packet).length + 8;
+    this.debug("network", "hello wire size:", wire_size);
     if (wire_size >= MAX_HELLO_SIZE) {
       this.disconnect(`hello packet is too large (${wire_size} bytes): must be below ${MAX_HELLO_SIZE} bytes`);
       return;
@@ -1409,14 +1453,6 @@ class XpraClient {
       ],
     });
     this._update_capabilities(this._get_network_caps());
-    if (this.encryption) {
-      this.cipher_in_caps = this._get_cipher_caps()
-      this._update_capabilities({
-        "encryption": this.cipher_in_caps
-      });
-      console.info("setting cipher in caps=", JSON.stringify(this.cipher_in_caps));
-      this.protocol.set_cipher_in(this.cipher_in_caps, this.encryption_key);
-    }
     if (this.server_display) {
       // the display to connect to, ie: when connecting via a proxy server:
       this._update_capabilities({
@@ -1546,26 +1582,6 @@ class XpraClient {
       this.clog("cryptography library 'crypto.subtle' not found");
     }
     return digests;
-  }
-
-  _get_cipher_caps() {
-    const enc = this.encryption.split("-")[0];
-    if (enc !== "AES") {
-      throw `invalid encryption specified: '${enc}'`;
-    }
-    const mode = this.encryption.split("-")[1] || "CBC";
-    return {
-      "cipher": enc,
-      "mode": mode,
-      "iv": Utilities.getSecureRandomString(16),
-      "key_salt": Utilities.getSecureRandomBytes(64),
-      "key_size": 32, //256 bits
-      "key_hash": "SHA1",
-      "key_stretch_iterations": 1000,
-      "padding.options": ["PKCS#7"],
-      "always-pad": true,
-      "stream": false,
-    }
   }
 
 
@@ -2688,13 +2704,6 @@ class XpraClient {
       Utilities.exc = (...args) => this.exc(...args);
     }
 
-    // check for server encryption caps update
-    if (this.encryption) {
-      this.cipher_out_caps = hello["encryption"];
-      console.info("cipher out caps=", JSON.stringify(this.cipher_out_caps));
-      this.protocol.set_cipher_out(this.cipher_out_caps, this.encryption_key);
-    }
-
     this.log("got hello: server version", version, "accepted our connection");
     // stuff that must be done after hello
     this._process_modifier_keycodes(hello["modifier_keycodes"] || {});
@@ -3068,18 +3077,15 @@ class XpraClient {
     //this hook can be overriden
   }
 
+  restore_password() {
+    if (this.passwords.length === 0 && this.reconnect_password && this.last_password && this.reconnect_attempt > 0) {
+      this.passwords.push(this.last_password);
+    }
+  }
+
   _process_challenge(packet) {
     this.cancel_open_timer();
     this.cancel_hello_timer();
-    if (this.encryption) {
-      if (packet.length >= 3) {
-        this.cipher_out_caps = packet[2];
-        this.protocol.set_cipher_out(this.cipher_out_caps, this.encryption_key);
-      } else {
-        this.disconnect("challenge does not contain encryption details to use for the response");
-        return;
-      }
-    }
     const digest = packet[3];
     const server_salt = Uint8ToString(packet[1]);
     const salt_digest = packet[4] || "xor";
@@ -3101,9 +3107,7 @@ class XpraClient {
       }
       client.do_process_challenge(digest, server_salt, salt_digest, password);
     }
-    if (this.passwords.length === 0 && this.reconnect_password && this.last_password && this.reconnect_attempt > 0) {
-      this.passwords.push(this.last_password);
-    }
+    this.restore_password();
     if (this.passwords.length > 0) {
       if (!this.is_digest_safe(digest)) {
         this.disconnect("refusing to send a password over an insecure connection");
